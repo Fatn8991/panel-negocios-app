@@ -1,0 +1,398 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel Negocios - Telegram Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #162032;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .box {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin: 0;
+    }
+    .sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    select, button.refresh {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tab {
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 8px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: #052e16;
+      border-color: var(--accent);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .kpi-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .kpi-val {
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card);
+      border-radius: 10px;
+      overflow: hidden;
+      font-size: 0.86rem;
+    }
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    th {
+      background: var(--card-2);
+      color: var(--muted);
+      font-weight: 600;
+    }
+    tr:last-child td { border-bottom: none; }
+    .badge-ok { color: var(--accent); font-weight: 600; }
+    .badge-vencido { color: var(--danger); font-weight: 700; }
+    .denied {
+      background: var(--card);
+      border: 1px solid var(--danger);
+      border-radius: 10px;
+      padding: 18px;
+      text-align: center;
+      margin-top: 24px;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div id="deniedBox" class="denied hidden">
+      <h2>Acceso restringido</h2>
+      <p id="deniedMsg" class="sub">Tu usuario no está autorizado para ver este panel.</p>
+    </div>
+
+    <div id="appBox" class="hidden">
+      <div class="header">
+        <div>
+          <h1 class="title">Control de Negocios</h1>
+          <div id="userInfo" class="sub">Cargando sesión...</div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <select id="negocioSelect">
+            <option value="Mi Puchito">Mi Puchito</option>
+            <option value="Abasto 3">Abasto 3</option>
+          </select>
+          <button class="refresh" id="btnRefresh">Actualizar</button>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="cierres">Caja y Cierres</button>
+        <button class="tab" data-tab="consumos">Consumos</button>
+        <button class="tab" data-tab="creditos">Créditos</button>
+      </div>
+
+      <section id="tab-cierres">
+        <div class="grid" id="cierresKpis"></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Total USD</th>
+              <th>Tasa</th>
+              <th>Clientes</th>
+            </tr>
+          </thead>
+          <tbody id="cierresBody"></tbody>
+        </table>
+      </section>
+
+      <section id="tab-consumos" class="hidden">
+        <div class="grid" id="consumosKpis"></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Empleado</th>
+              <th>Bruto</th>
+              <th>Con 5% desc.</th>
+            </tr>
+          </thead>
+          <tbody id="consumosBody"></tbody>
+        </table>
+      </section>
+
+      <section id="tab-creditos" class="hidden">
+        <div class="grid" id="creditosKpis"></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Cliente</th>
+              <th>Saldo</th>
+              <th>Vence</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody id="creditosBody"></tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    // Reemplaza estos dos valores con los de tu proyecto en Supabase (Project Settings -> API)
+    const SUPABASE_URL = https://kncmhebkadkzzyrajrkw.supabase.co;
+    const SUPABASE_ANON_KEY = sb_publishable_23sdWl2FGCPafFi_4wku1w_WvytgmZo;
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    let currentNegocio = "Mi Puchito";
+    let usuarioAutorizado = null;
+
+    function denegar(mensaje) {
+      document.getElementById("appBox").classList.add("hidden");
+      document.getElementById("deniedMsg").textContent = mensaje;
+      document.getElementById("deniedBox").classList.remove("hidden");
+    }
+
+    async function validarUsuario() {
+      const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
+      if (!tgUser || !tgUser.id) {
+        denegar("Abre este panel desde el botón del bot dentro de Telegram.");
+        return false;
+      }
+
+      const { data, error } = await sb
+        .from("usuarios_autorizados")
+        .select("telegram_id, nombre, negocio_permitido, rol, activo")
+        .eq("telegram_id", tgUser.id)
+        .eq("activo", true)
+        .maybeSingle();
+
+      if (error || !data) {
+        denegar(`El ID ${tgUser.id} no está autorizado en el sistema.`);
+        return false;
+      }
+
+      usuarioAutorizado = data;
+      document.getElementById("userInfo").textContent = `${data.nombre} (ID: ${data.telegram_id})`;
+
+      const select = document.getElementById("negocioSelect");
+      if (data.negocio_permitido !== "Todos") {
+        select.innerHTML = `<option value="${data.negocio_permitido}">${data.negocio_permitido}</option>`;
+        currentNegocio = data.negocio_permitido;
+      } else {
+        currentNegocio = select.value;
+      }
+
+      document.getElementById("deniedBox").classList.add("hidden");
+      document.getElementById("appBox").classList.remove("hidden");
+      return true;
+    }
+
+    async function cargarCierres() {
+      const { data } = await sb
+        .from("cierres_administrativos")
+        .select("*")
+        .eq("negocio", currentNegocio)
+        .order("fecha_cierre", { ascending: false })
+        .limit(15);
+
+      const filas = data || [];
+      const ultimo = filas[0] || {};
+      const sumaUsd = filas.reduce((acc, r) => acc + Number(r.total_unificado_usd || r.total_usd || 0), 0);
+
+      document.getElementById("cierresKpis").innerHTML = `
+        <div class="card"><div class="kpi-label">Último cierre (USD)</div><div class="kpi-val">$${Number(ultimo.total_unificado_usd || ultimo.total_usd || 0).toFixed(2)}</div></div>
+        <div class="card"><div class="kpi-label">Acumulado últimos cierres</div><div class="kpi-val">$${sumaUsd.toFixed(2)}</div></div>
+        <div class="card"><div class="kpi-label">Última tasa</div><div class="kpi-val">${ultimo.tasa_cambio ? Number(ultimo.tasa_cambio).toFixed(2) : "-"}</div></div>
+      `;
+
+      document.getElementById("cierresBody").innerHTML = filas.length
+        ? filas.map(r => `
+            <tr>
+              <td>${String(r.fecha_cierre || "").slice(0, 10)}</td>
+              <td>$${Number(r.total_unificado_usd || r.total_usd || 0).toFixed(2)}</td>
+              <td>${r.tasa_cambio ?? "-"}</td>
+              <td>${r.cantidad_clientes ?? "-"}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="4">Sin cierres registrados para ${currentNegocio}.</td></tr>`;
+    }
+
+    async function cargarConsumos() {
+      const { data } = await sb
+        .from("consumos_empleados")
+        .select("empleado, monto")
+        .eq("negocio", currentNegocio)
+        .eq("semana_cerrada", false);
+
+      const porEmpleado = {};
+      let brutoTotal = 0;
+
+      (data || []).forEach(item => {
+        const emp = item.empleado || "Sin nombre";
+        const monto = Number(item.monto || 0);
+        brutoTotal += monto;
+        porEmpleado[emp] = (porEmpleado[emp] || 0) + monto;
+      });
+
+      const netoTotal = brutoTotal * 0.95;
+      document.getElementById("consumosKpis").innerHTML = `
+        <div class="card"><div class="kpi-label">Consumo bruto semana</div><div class="kpi-val">${brutoTotal.toFixed(2)}</div></div>
+        <div class="card"><div class="kpi-label">Total con 5% descuento</div><div class="kpi-val">${netoTotal.toFixed(2)}</div></div>
+      `;
+
+      const entries = Object.entries(porEmpleado);
+      document.getElementById("consumosBody").innerHTML = entries.length
+        ? entries.map(([emp, total]) => `
+            <tr>
+              <td>${emp}</td>
+              <td>${total.toFixed(2)}</td>
+              <td class="badge-ok">${(total * 0.95).toFixed(2)}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="3">Sin consumos abiertos esta semana en ${currentNegocio}.</td></tr>`;
+    }
+
+    async function cargarCreditos() {
+      const { data } = await sb
+        .from("creditos_clientes")
+        .select("cliente, saldo_pendiente, fecha_vencimiento, estado")
+        .eq("negocio", currentNegocio)
+        .gt("saldo_pendiente", 0)
+        .order("fecha_vencimiento", { ascending: true });
+
+      const creditos = data || [];
+      const ahora = new Date();
+      let saldoTotal = 0;
+      let vencidosCount = 0;
+
+      const filasHtml = creditos.map(c => {
+        const saldo = Number(c.saldo_pendiente || 0);
+        saldoTotal += saldo;
+        const venceDate = c.fecha_vencimiento ? new Date(c.fecha_vencimiento) : null;
+        const esVencido = venceDate ? venceDate < ahora : false;
+        if (esVencido) vencidosCount++;
+
+        return `
+          <tr>
+            <td>${c.cliente || "Cliente"}</td>
+            <td>${saldo.toFixed(2)}</td>
+            <td>${c.fecha_vencimiento ? String(c.fecha_vencimiento).slice(0, 10) : "-"}</td>
+            <td class="${esVencido ? "badge-vencido" : "badge-ok"}">${esVencido ? "Vencido" : "Vigente"}</td>
+          </tr>
+        `;
+      });
+
+      document.getElementById("creditosKpis").innerHTML = `
+        <div class="card"><div class="kpi-label">Saldo por cobrar</div><div class="kpi-val">${saldoTotal.toFixed(2)}</div></div>
+        <div class="card"><div class="kpi-label">Créditos activos</div><div class="kpi-val">${creditos.length}</div></div>
+        <div class="card"><div class="kpi-label">Créditos vencidos</div><div class="kpi-val">${vencidosCount}</div></div>
+      `;
+
+      document.getElementById("creditosBody").innerHTML = filasHtml.length
+        ? filasHtml.join("")
+        : `<tr><td colspan="4">No hay créditos pendientes en ${currentNegocio}.</td></tr>`;
+    }
+
+    async function refrescarTodo() {
+      if (!usuarioAutorizado) return;
+      await Promise.all([cargarCierres(), cargarConsumos(), cargarCreditos()]);
+    }
+
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.tab;
+        ["cierres", "consumos", "creditos"].forEach(t => {
+          document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== target);
+        });
+      });
+    });
+
+    document.getElementById("negocioSelect").addEventListener("change", async e => {
+      currentNegocio = e.target.value;
+      await refrescarTodo();
+    });
+
+    document.getElementById("btnRefresh").addEventListener("click", refrescarTodo);
+
+    (async () => {
+      const ok = await validarUsuario();
+      if (ok) await refrescarTodo();
+    })();
+  </script>
+</body>
+</html>
