@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
@@ -195,7 +195,7 @@
               <th>Cliente</th>
               <th>Saldo</th>
               <th>Vence</th>
-              <th>Estado</th>
+              <th>Días / Estado</th>
             </tr>
           </thead>
           <tbody id="creditosBody"></tbody>
@@ -205,7 +205,6 @@
   </div>
 
   <script>
-    // Reemplaza estos dos valores con los de tu proyecto en Supabase (Project Settings -> API)
     const SUPABASE_URL = "https://kncmhebkadkzyyrajrkw.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_23sdWl2FGCPafFi_4wku1w_WvytgmZo";
 
@@ -293,7 +292,7 @@
     async function cargarConsumos() {
       const { data } = await sb
         .from("consumos_empleados")
-        .select("empleado, monto")
+        .select("empleado, monto_usd")
         .eq("negocio", currentNegocio)
         .eq("semana_cerrada", false);
 
@@ -302,15 +301,15 @@
 
       (data || []).forEach(item => {
         const emp = item.empleado || "Sin nombre";
-        const monto = Number(item.monto || 0);
+        const monto = Number(item.monto_usd || 0);
         brutoTotal += monto;
         porEmpleado[emp] = (porEmpleado[emp] || 0) + monto;
       });
 
       const netoTotal = brutoTotal * 0.95;
       document.getElementById("consumosKpis").innerHTML = `
-        <div class="card"><div class="kpi-label">Consumo bruto semana</div><div class="kpi-val">${brutoTotal.toFixed(2)}</div></div>
-        <div class="card"><div class="kpi-label">Total con 5% descuento</div><div class="kpi-val">${netoTotal.toFixed(2)}</div></div>
+        <div class="card"><div class="kpi-label">Consumo bruto semana</div><div class="kpi-val">$${brutoTotal.toFixed(2)}</div></div>
+        <div class="card"><div class="kpi-label">Total con 5% descuento</div><div class="kpi-val">$${netoTotal.toFixed(2)}</div></div>
       `;
 
       const entries = Object.entries(porEmpleado);
@@ -318,8 +317,8 @@
         ? entries.map(([emp, total]) => `
             <tr>
               <td>${emp}</td>
-              <td>${total.toFixed(2)}</td>
-              <td class="badge-ok">${(total * 0.95).toFixed(2)}</td>
+              <td>$${total.toFixed(2)}</td>
+              <td class="badge-ok">$${(total * 0.95).toFixed(2)}</td>
             </tr>
           `).join("")
         : `<tr><td colspan="3">Sin consumos abiertos esta semana en ${currentNegocio}.</td></tr>`;
@@ -328,35 +327,56 @@
     async function cargarCreditos() {
       const { data } = await sb
         .from("creditos_clientes")
-        .select("cliente, saldo_pendiente, fecha_vencimiento, estado")
+        .select("cliente, saldo_pendiente_usd, fecha_otorgado, fecha_vencimiento")
         .eq("negocio", currentNegocio)
-        .gt("saldo_pendiente", 0)
-        .order("fecha_vencimiento", { ascending: true });
+        .gt("saldo_pendiente_usd", 0)
+        .order("fecha_otorgado", { ascending: false });
 
       const creditos = data || [];
-      const ahora = new Date();
+      const hoy = new Date();
+      hoy.setHours(0, 0, 0, 0);
       let saldoTotal = 0;
       let vencidosCount = 0;
 
       const filasHtml = creditos.map(c => {
-        const saldo = Number(c.saldo_pendiente || 0);
+        const saldo = Number(c.saldo_pendiente_usd || 0);
         saldoTotal += saldo;
-        const venceDate = c.fecha_vencimiento ? new Date(c.fecha_vencimiento) : null;
-        const esVencido = venceDate ? venceDate < ahora : false;
-        if (esVencido) vencidosCount++;
+
+        let venceDate = null;
+        if (c.fecha_vencimiento) {
+          venceDate = new Date(`${String(c.fecha_vencimiento).slice(0, 10)}T00:00:00`);
+        } else if (c.fecha_otorgado) {
+          const otorgado = new Date(`${String(c.fecha_otorgado).slice(0, 10)}T00:00:00`);
+          venceDate = new Date(otorgado.getTime() + 7 * 24 * 60 * 60 * 1000);
+        }
+
+        let estadoTexto = "Vigente";
+        let esVencido = false;
+        if (venceDate) {
+          const diffDias = Math.round((venceDate - hoy) / (1000 * 60 * 60 * 24));
+          if (diffDias < 0) {
+            esVencido = true;
+            vencidosCount++;
+            estadoTexto = `Vencido (${Math.abs(diffDias)}d)`;
+          } else if (diffDias === 0) {
+            estadoTexto = "Vence hoy";
+          } else {
+            estadoTexto = `Quedan ${diffDias}d`;
+          }
+        }
 
         return `
           <tr>
             <td>${c.cliente || "Cliente"}</td>
-            <td>${saldo.toFixed(2)}</td>
-            <td>${c.fecha_vencimiento ? String(c.fecha_vencimiento).slice(0, 10) : "-"}</td>
-            <td class="${esVencido ? "badge-vencido" : "badge-ok"}">${esVencido ? "Vencido" : "Vigente"}</td>
+            <td>$${saldo.toFixed(2)}</td>
+            <td>${venceDate ? venceDate.toISOString().slice(0, 10) : "-"}</td>
+            <td class="${esVencido ? "badge-vencido" : "badge-ok"}">${estadoTexto}</td>
           </tr>
         `;
       });
 
       document.getElementById("creditosKpis").innerHTML = `
-        <div class="card"><div class="kpi-label">Saldo por cobrar</div><div class="kpi-val">${saldoTotal.toFixed(2)}</div></div>
+        <div class="card"><div class="kpi-label">Saldo por cobrar</div><div class="kpi-val">$${saldoTotal.toFixed(2)}</div></div>
         <div class="card"><div class="kpi-label">Créditos activos</div><div class="kpi-val">${creditos.length}</div></div>
         <div class="card"><div class="kpi-label">Créditos vencidos</div><div class="kpi-val">${vencidosCount}</div></div>
       `;
