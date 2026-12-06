@@ -47,7 +47,7 @@
       font-size: 0.82rem;
       color: var(--muted);
     }
-    select, button.refresh {
+    select, button.refresh, button.btn-primary, button.btn-secondary {
       background: var(--card);
       color: var(--text);
       border: 1px solid var(--border);
@@ -97,6 +97,75 @@
     .kpi-val {
       font-size: 1.25rem;
       font-weight: 700;
+    }
+    .form-cierre {
+      margin-bottom: 14px;
+    }
+    .form-cierre-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .form-cierre-top h3 {
+      margin: 0;
+      font-size: 0.98rem;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .field label {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .field input {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+    }
+    .resumen-cierre {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-top: 12px;
+      font-size: 0.9rem;
+    }
+    .form-actions {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #052e16;
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+    .estado-msg {
+      margin: 8px 0 0;
+      font-size: 0.84rem;
+      color: var(--warn);
     }
     table {
       width: 100%;
@@ -160,13 +229,66 @@
 
       <section id="tab-cierres">
         <div class="grid" id="cierresKpis"></div>
+
+        <div class="card form-cierre">
+          <div class="form-cierre-top">
+            <h3>Registrar Cierre de Caja</h3>
+            <button type="button" class="btn-secondary" id="btnToggleCierreForm">Ocultar / Mostrar</button>
+          </div>
+
+          <div id="cierreFormBody">
+            <div class="form-grid">
+              <div class="field">
+                <label for="cierreEfUsd">Efectivo USD ($)</label>
+                <input type="text" id="cierreEfUsd" value="0.00" />
+              </div>
+
+              <div class="field">
+                <label for="cierreEfBs">Efectivo Bs (cuaderno/caja)</label>
+                <input type="text" id="cierreEfBs" value="0.00" />
+              </div>
+
+              <div class="field">
+                <label for="cierrePvBs">Punto de Venta Bs (ej: 11126 + 58826)</label>
+                <input type="text" id="cierrePvBs" value="0.00" />
+              </div>
+
+              <div class="field">
+                <label for="cierrePmBs">Pago Móvil Bs (suma o total)</label>
+                <input type="text" id="cierrePmBs" value="0.00" />
+              </div>
+
+              <div class="field">
+                <label for="cierreTasa">Tasa de cambio (Bs/USD)</label>
+                <input type="text" id="cierreTasa" placeholder="Ej: 52.50" />
+              </div>
+
+              <div class="field">
+                <label for="cierreNota">Turno / Cambio efectivo (referencia)</label>
+                <input type="text" id="cierreNota" placeholder="Ej: Tarde - Cambio Bs 6330" />
+              </div>
+            </div>
+
+            <div class="resumen-cierre">
+              <div>Total Bs: <strong id="previewTotalBs">Bs 0.00</strong></div>
+              <div>Total Unificado USD: <strong id="previewTotalUsd">$0.00</strong></div>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" class="btn-secondary" id="btnLimpiarCierre">Limpiar</button>
+              <button type="button" class="btn-primary" id="btnGuardarCierre">Guardar Cierre</button>
+            </div>
+            <p id="estadoCierreMsg" class="estado-msg"></p>
+          </div>
+        </div>
+
         <table>
           <thead>
             <tr>
               <th>Fecha</th>
               <th>Total USD</th>
               <th>Tasa</th>
-              <th>Clientes</th>
+              <th>Detalle / Clientes</th>
             </tr>
           </thead>
           <tbody id="cierresBody"></tbody>
@@ -224,6 +346,124 @@
       document.getElementById("deniedBox").classList.remove("hidden");
     }
 
+    function redondear2(num) {
+      return Math.round((num + Number.EPSILON) * 100) / 100;
+    }
+
+    function evaluarMonto(valor) {
+      if (typeof valor === "number") return Number.isFinite(valor) ? valor : 0;
+      const limpio = String(valor || "").replace(/,/g, ".").trim();
+      if (!limpio) return 0;
+      if (!/^[0-9+\-.\s]+$/.test(limpio)) return NaN;
+      try {
+        const res = Function(`"use strict"; return (${limpio});`)();
+        return typeof res === "number" && Number.isFinite(res) ? res : NaN;
+      } catch {
+        return NaN;
+      }
+    }
+
+    function leerFormularioCierre() {
+      const efUsdRaw = evaluarMonto(document.getElementById("cierreEfUsd").value);
+      const efBsRaw = evaluarMonto(document.getElementById("cierreEfBs").value);
+      const pvBsRaw = evaluarMonto(document.getElementById("cierrePvBs").value);
+      const pmBsRaw = evaluarMonto(document.getElementById("cierrePmBs").value);
+      const tasaRaw = evaluarMonto(document.getElementById("cierreTasa").value);
+      const nota = document.getElementById("cierreNota").value.trim();
+
+      const hayInvalido = [efUsdRaw, efBsRaw, pvBsRaw, pmBsRaw, tasaRaw].some(v => Number.isNaN(v));
+      if (hayInvalido) {
+        return { valido: false, error: "Revisa los montos o sumas ingresadas (solo números y +)." };
+      }
+
+      const efUsd = redondear2(efUsdRaw);
+      const efBs = redondear2(efBsRaw);
+      const pvBs = redondear2(pvBsRaw);
+      const pmBs = redondear2(pmBsRaw);
+      const tasa = redondear2(tasaRaw);
+      const totalBs = redondear2(efBs + pvBs + pmBs);
+      const totalUnificadoUsd = tasa > 0 ? redondear2(efUsd + (totalBs / tasa)) : 0;
+
+      return {
+        valido: true,
+        efUsd,
+        efBs,
+        pvBs,
+        pmBs,
+        tasa,
+        nota,
+        totalBs,
+        totalUnificadoUsd
+      };
+    }
+
+    function actualizarPreviewCierre() {
+      const calc = leerFormularioCierre();
+      const msg = document.getElementById("estadoCierreMsg");
+      if (!calc.valido) {
+        msg.textContent = calc.error;
+        return;
+      }
+      if (msg.textContent.startsWith("Revisa los montos")) {
+        msg.textContent = "";
+      }
+      document.getElementById("previewTotalBs").textContent = `Bs ${calc.totalBs.toFixed(2)}`;
+      document.getElementById("previewTotalUsd").textContent = `$${calc.totalUnificadoUsd.toFixed(2)}`;
+    }
+
+    function limpiarFormularioCierre() {
+      document.getElementById("cierreEfUsd").value = "0.00";
+      document.getElementById("cierreEfBs").value = "0.00";
+      document.getElementById("cierrePvBs").value = "0.00";
+      document.getElementById("cierrePmBs").value = "0.00";
+      document.getElementById("cierreTasa").value = "";
+      document.getElementById("cierreNota").value = "";
+      actualizarPreviewCierre();
+    }
+
+    async function guardarCierreCaja() {
+      const msg = document.getElementById("estadoCierreMsg");
+      const calc = leerFormularioCierre();
+
+      if (!calc.valido) {
+        msg.style.color = "var(--danger)";
+        msg.textContent = calc.error;
+        return;
+      }
+      if (calc.tasa <= 0) {
+        msg.style.color = "var(--danger)";
+        msg.textContent = "Ingresa una tasa de cambio mayor a 0.";
+        return;
+      }
+
+      const payload = {
+        negocio: currentNegocio,
+        fecha_cierre: new Date().toISOString(),
+        efectivo_usd: calc.efUsd,
+        efectivo_bs: calc.efBs,
+        punto_venta_bs: calc.pvBs,
+        pago_movil_bs: calc.pmBs,
+        tasa_cambio: calc.tasa,
+        total_unificado_usd: calc.totalUnificadoUsd
+      };
+
+      const { error } = await sb
+        .from("cierres_administrativos")
+        .insert([payload]);
+
+      if (error) {
+        msg.style.color = "var(--danger)";
+        msg.textContent = `Error al guardar: ${error.message}`;
+        return;
+      }
+
+      msg.style.color = "var(--accent)";
+      const extraNota = calc.nota ? ` (${calc.nota})` : "";
+      msg.textContent = `Guardado en ${currentNegocio}: $${calc.totalUnificadoUsd.toFixed(2)}${extraNota}.`;
+      limpiarFormularioCierre();
+      await cargarCierres();
+    }
+
     async function validarUsuario() {
       const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
       if (!tgUser || !tgUser.id) {
@@ -278,14 +518,20 @@
       `;
 
       document.getElementById("cierresBody").innerHTML = filas.length
-        ? filas.map(r => `
-            <tr>
-              <td>${String(r.fecha_cierre || "").slice(0, 10)}</td>
-              <td>$${Number(r.total_unificado_usd || r.total_usd || 0).toFixed(2)}</td>
-              <td>${r.tasa_cambio ?? "-"}</td>
-              <td>${r.cantidad_clientes ?? "-"}</td>
-            </tr>
-          `).join("")
+        ? filas.map(r => {
+            const totalBsFila = Number(r.efectivo_bs || 0) + Number(r.punto_venta_bs || 0) + Number(r.pago_movil_bs || 0);
+            const detalle = totalBsFila > 0 || Number(r.efectivo_usd || 0) > 0
+              ? `Bs ${totalBsFila.toFixed(2)} | $${Number(r.efectivo_usd || 0).toFixed(2)}`
+              : (r.cantidad_clientes ?? "-");
+            return `
+              <tr>
+                <td>${String(r.fecha_cierre || "").slice(0, 10)}</td>
+                <td>$${Number(r.total_unificado_usd || r.total_usd || 0).toFixed(2)}</td>
+                <td>${r.tasa_cambio ?? "-"}</td>
+                <td>${detalle}</td>
+              </tr>
+            `;
+          }).join("")
         : `<tr><td colspan="4">Sin cierres registrados para ${currentNegocio}.</td></tr>`;
     }
 
@@ -391,6 +637,16 @@
       await Promise.all([cargarCierres(), cargarConsumos(), cargarCreditos()]);
     }
 
+    ["cierreEfUsd", "cierreEfBs", "cierrePvBs", "cierrePmBs", "cierreTasa"].forEach(id => {
+      document.getElementById(id).addEventListener("input", actualizarPreviewCierre);
+    });
+
+    document.getElementById("btnGuardarCierre").addEventListener("click", guardarCierreCaja);
+    document.getElementById("btnLimpiarCierre").addEventListener("click", limpiarFormularioCierre);
+    document.getElementById("btnToggleCierreForm").addEventListener("click", () => {
+      document.getElementById("cierreFormBody").classList.toggle("hidden");
+    });
+
     document.querySelectorAll(".tab").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
@@ -410,6 +666,7 @@
     document.getElementById("btnRefresh").addEventListener("click", refrescarTodo);
 
     (async () => {
+      actualizarPreviewCierre();
       const ok = await validarUsuario();
       if (ok) await refrescarTodo();
     })();
