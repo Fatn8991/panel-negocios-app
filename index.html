@@ -164,7 +164,7 @@
           <thead>
             <tr>
               <th>Fecha</th>
-              <th>Total Bs</th>
+              <th>Total USD</th>
               <th>Tasa</th>
               <th>Clientes</th>
             </tr>
@@ -260,14 +260,16 @@
       return true;
     }
 
-    function obtenerMontoBsCierre(r) {
-      if (r.total_unificado_bs !== undefined && r.total_unificado_bs !== null) {
-        return Number(r.total_unificado_bs);
-      }
+    function obtenerMontoUsdCierre(r) {
       const efBs = Number(r.efectivo_bs || 0);
       const pvBs = Number(r.punto_venta_bs || 0);
       const pmBs = Number(r.pago_movil_bs || 0);
-      return efBs + pvBs + pmBs;
+      const tasa = Number(r.tasa_cambio || 0);
+
+      if (tasa > 0 && (efBs || pvBs || pmBs)) {
+        return (efBs + pvBs + pmBs) / tasa;
+      }
+      return Number(r.total_unificado_usd ?? r.total_usd ?? 0);
     }
 
     function obtenerClaveDia(fechaStr) {
@@ -318,36 +320,36 @@
       const filas = recientesData || [];
       const ultimo = filas[0] || {};
 
-      // Total del cierre del día anterior (últimos 2 turnos del día anterior) en Bs
+      // Total del cierre del día anterior (últimos 2 turnos del día anterior)
       const hoyClave = obtenerClaveDia(new Date().toISOString());
       const cierresAnterioresAHoy = filas.filter(r => {
         const clave = obtenerClaveDia(r.fecha_cierre);
         return clave && clave < hoyClave;
       });
 
-      let totalDiaAnteriorBs = 0;
+      let totalDiaAnteriorUsd = 0;
       if (cierresAnterioresAHoy.length > 0) {
         const diaAnteriorClave = obtenerClaveDia(cierresAnterioresAHoy[0].fecha_cierre);
         const turnosDiaAnterior = cierresAnterioresAHoy
           .filter(r => obtenerClaveDia(r.fecha_cierre) === diaAnteriorClave)
           .slice(0, 2);
 
-        totalDiaAnteriorBs = turnosDiaAnterior.reduce(
-          (acc, r) => acc + obtenerMontoBsCierre(r),
+        totalDiaAnteriorUsd = turnosDiaAnterior.reduce(
+          (acc, r) => acc + obtenerMontoUsdCierre(r),
           0
         );
       }
 
-      // Acumulado de la semana: Jueves a Miércoles en Bs
+      // Acumulado de la semana: Jueves a Miércoles
       const cierresSemana = semanaData || [];
-      const acumuladoSemanaBs = cierresSemana.reduce(
-        (acc, r) => acc + obtenerMontoBsCierre(r),
+      const acumuladoSemanaUsd = cierresSemana.reduce(
+        (acc, r) => acc + obtenerMontoUsdCierre(r),
         0
       );
 
       document.getElementById("cierresKpis").innerHTML = `
-        <div class="card"><div class="kpi-label">Último cierre (Bs)</div><div class="kpi-val">Bs ${totalDiaAnteriorBs.toFixed(2)}</div></div>
-        <div class="card"><div class="kpi-label">Acumulado últimos cierres</div><div class="kpi-val">Bs ${acumuladoSemanaBs.toFixed(2)}</div></div>
+        <div class="card"><div class="kpi-label">Último cierre (USD)</div><div class="kpi-val">$${totalDiaAnteriorUsd.toFixed(2)}</div></div>
+        <div class="card"><div class="kpi-label">Acumulado últimos cierres</div><div class="kpi-val">$${acumuladoSemanaUsd.toFixed(2)}</div></div>
         <div class="card"><div class="kpi-label">Última tasa</div><div class="kpi-val">${ultimo.tasa_cambio ? Number(ultimo.tasa_cambio).toFixed(2) : "-"}</div></div>
       `;
 
@@ -355,7 +357,7 @@
         ? filas.slice(0, 15).map(r => `
             <tr>
               <td>${String(r.fecha_cierre || "").slice(0, 10)}</td>
-              <td>Bs ${obtenerMontoBsCierre(r).toFixed(2)}</td>
+              <td>$${obtenerMontoUsdCierre(r).toFixed(2)}</td>
               <td>${r.tasa_cambio ?? "-"}</td>
               <td>${r.cantidad_clientes ?? "-"}</td>
             </tr>
