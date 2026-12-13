@@ -232,7 +232,7 @@
             </div>
             <div class="field">
               <label for="efectivoBs">Efectivo Bs (cuaderno/caja)</label>
-              <input id="efectivoBs" type="number" step="0.01" value="0.00" required />
+              <input id="efectivoBs" type="text" value="0.00" required />
             </div>
             <div class="field">
               <label for="puntoVentaBs">Punto de Venta Bs (ej: 11126 + 58826)</label>
@@ -244,7 +244,7 @@
             </div>
             <div class="field">
               <label for="tasaCambio">Tasa de cambio (Bs/USD)</label>
-              <input id="tasaCambio" type="number" step="0.01" value="0.00" required />
+              <input id="tasaCambio" type="number" step="0.0001" value="0.00" required />
             </div>
             <button type="submit" class="btn-save" id="btnGuardarCierre">Guardar cierre</button>
             <div id="cierreStatus" class="status-msg sub"></div>
@@ -284,6 +284,7 @@
   </div>
 
   <script>
+    // Reemplaza estos dos valores con los de tu proyecto en Supabase (Project Settings -> API)
     const SUPABASE_URL = "https://kncmhebkadkzyyrajrkw.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_23sdWl2FGCPafFi_4wku1w_WvytgmZo";
 
@@ -566,7 +567,7 @@
           efectivo_bs: Number(efectivoBs.toFixed(2)),
           punto_venta_bs: Number(puntoVentaBs.toFixed(2)),
           pago_movil_bs: Number(pagoMovilBs.toFixed(2)),
-          tasa_cambio: Number(tasaCambio.toFixed(2)),
+          tasa_cambio: Number(tasaCambio.toFixed(4)),
           total_unificado_usd: totalUnificadoUsd
         });
 
