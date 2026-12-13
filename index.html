@@ -508,7 +508,7 @@
               <td>${String(r.fecha_cierre || "").slice(0, 10)}</td>
               <td>$${obtenerMontoUsdCierre(r).toFixed(2)}</td>
               <td>${r.tasa_cambio ?? "-"}</td>
-              <td>${r.referencia || r.turno || r.cantidad_clientes || "-"}</td>
+              <td>${r.cantidad_clientes ?? "-"}</td>
             </tr>
           `).join("")
         : `<tr><td colspan="4">Sin cierres registrados para ${currentNegocio}.</td></tr>`;
@@ -632,7 +632,6 @@
       const puntoVentaBs = parsearSumaExpresion(document.getElementById("puntoVentaBs").value);
       const pagoMovilBs = parsearSumaExpresion(document.getElementById("pagoMovilBs").value);
       const { totalUnificadoUsd, tasaCambio } = calcularTotalesFormulario();
-      const turnoReferencia = String(document.getElementById("turnoReferencia").value || "").trim();
 
       if (tasaCambio <= 0) {
         statusEl.textContent = "Ingresa una tasa de cambio mayor a 0.";
@@ -654,10 +653,6 @@
         tasa_cambio: Number(tasaCambio.toFixed(4)),
         total_unificado_usd: totalUnificadoUsd
       };
-
-      if (turnoReferencia) {
-        payload.referencia = turnoReferencia;
-      }
 
       const { error } = await sb
         .from("cierres_administrativos")
