@@ -101,26 +101,22 @@
     .form-card {
       margin-top: 14px;
     }
-    .form-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
     .form-title {
       font-size: 1rem;
       font-weight: 700;
-      margin: 0;
+      margin: 0 0 10px 0;
+    }
+    .btn-toggle {
+      margin-bottom: 12px;
     }
     .field {
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
     .field label {
       display: block;
-      font-size: 0.82rem;
-      color: var(--muted);
-      margin-bottom: 5px;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      margin-bottom: 6px;
     }
     .field input {
       width: 100%;
@@ -128,19 +124,51 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 9px 10px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+    }
+    .field input::placeholder {
+      color: #64748b;
+    }
+    .summary-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin: 14px 0;
+      line-height: 1.6;
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .form-actions {
+      display: grid;
+      grid-template-columns: 1fr 1.4fr;
+      gap: 10px;
+    }
+    .btn-clear {
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-weight: 600;
       font-size: 0.92rem;
+      cursor: pointer;
     }
     .btn-save {
-      width: 100%;
-      background: var(--accent);
-      color: #052e16;
-      border: none;
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
       border-radius: 8px;
       padding: 10px 14px;
       font-weight: 700;
       font-size: 0.92rem;
       cursor: pointer;
+    }
+    .btn-save:hover {
+      background: var(--accent);
+      color: #052e16;
+      border-color: var(--accent);
     }
     .status-msg {
       margin-top: 8px;
@@ -208,23 +236,11 @@
 
       <section id="tab-cierres">
         <div class="grid" id="cierresKpis"></div>
-        <table>
-          <thead>
-            <tr>
-              <th>Fecha</th>
-              <th>Total USD</th>
-              <th>Tasa</th>
-              <th>Clientes</th>
-            </tr>
-          </thead>
-          <tbody id="cierresBody"></tbody>
-        </table>
 
         <div class="card form-card">
-          <div class="form-header">
-            <h2 class="form-title">Registrar Cierre de Caja</h2>
-            <button type="button" class="secondary" id="btnToggleForm">Ocultar / Mostrar</button>
-          </div>
+          <h2 class="form-title">Registrar Cierre de Caja</h2>
+          <button type="button" class="secondary btn-toggle" id="btnToggleForm">Ocultar / Mostrar</button>
+
           <form id="cierreForm">
             <div class="field">
               <label for="efectivoUsd">Efectivo USD ($)</label>
@@ -244,12 +260,37 @@
             </div>
             <div class="field">
               <label for="tasaCambio">Tasa de cambio (Bs/USD)</label>
-              <input id="tasaCambio" type="number" step="0.0001" value="0.00" required />
+              <input id="tasaCambio" type="number" step="0.0001" placeholder="Ej: 52.50" required />
             </div>
-            <button type="submit" class="btn-save" id="btnGuardarCierre">Guardar cierre</button>
+            <div class="field">
+              <label for="turnoReferencia">Turno / Cambio efectivo (referencia)</label>
+              <input id="turnoReferencia" type="text" placeholder="Ej: Tarde - Cambio Bs 6330" />
+            </div>
+
+            <div class="summary-box">
+              <div id="resumenTotalBs">Total Bs: Bs 0.00</div>
+              <div id="resumenTotalUsd">Total Unificado USD: $0.00</div>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" class="btn-clear" id="btnLimpiarCierre">Limpiar</button>
+              <button type="submit" class="btn-save" id="btnGuardarCierre">Guardar Cierre</button>
+            </div>
             <div id="cierreStatus" class="status-msg sub"></div>
           </form>
         </div>
+
+        <table style="margin-top: 14px;">
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Total USD</th>
+              <th>Tasa</th>
+              <th>Detalle / Clientes</th>
+            </tr>
+          </thead>
+          <tbody id="cierresBody"></tbody>
+        </table>
       </section>
 
       <section id="tab-consumos" class="hidden">
@@ -284,7 +325,6 @@
   </div>
 
   <script>
-    // Reemplaza estos dos valores con los de tu proyecto en Supabase (Project Settings -> API)
     const SUPABASE_URL = "https://kncmhebkadkzyyrajrkw.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_23sdWl2FGCPafFi_4wku1w_WvytgmZo";
 
@@ -310,6 +350,31 @@
       if (!limpio) return 0;
       const partes = limpio.split("+").map(p => Number(p.trim())).filter(n => !Number.isNaN(n));
       return partes.reduce((acc, n) => acc + n, 0);
+    }
+
+    function calcularTotalesFormulario() {
+      const efectivoBs = parsearSumaExpresion(document.getElementById("efectivoBs").value);
+      const puntoVentaBs = parsearSumaExpresion(document.getElementById("puntoVentaBs").value);
+      const pagoMovilBs = parsearSumaExpresion(document.getElementById("pagoMovilBs").value);
+      const tasaCambio = Number(document.getElementById("tasaCambio").value || 0);
+
+      const totalBs = Number((efectivoBs + puntoVentaBs + pagoMovilBs).toFixed(2));
+      const totalUnificadoUsd = tasaCambio > 0 ? Number((totalBs / tasaCambio).toFixed(2)) : 0;
+
+      document.getElementById("resumenTotalBs").textContent = `Total Bs: Bs ${totalBs.toFixed(2)}`;
+      document.getElementById("resumenTotalUsd").textContent = `Total Unificado USD: $${totalUnificadoUsd.toFixed(2)}`;
+
+      return { totalBs, totalUnificadoUsd, tasaCambio };
+    }
+
+    function resetearFormularioCierre() {
+      document.getElementById("efectivoUsd").value = "0.00";
+      document.getElementById("efectivoBs").value = "0.00";
+      document.getElementById("puntoVentaBs").value = "0.00";
+      document.getElementById("pagoMovilBs").value = "0.00";
+      document.getElementById("tasaCambio").value = "";
+      document.getElementById("turnoReferencia").value = "";
+      calcularTotalesFormulario();
     }
 
     async function validarUsuario() {
@@ -443,7 +508,7 @@
               <td>${String(r.fecha_cierre || "").slice(0, 10)}</td>
               <td>$${obtenerMontoUsdCierre(r).toFixed(2)}</td>
               <td>${r.tasa_cambio ?? "-"}</td>
-              <td>${r.cantidad_clientes ?? "-"}</td>
+              <td>${r.referencia || r.turno || r.cantidad_clientes || "-"}</td>
             </tr>
           `).join("")
         : `<tr><td colspan="4">Sin cierres registrados para ${currentNegocio}.</td></tr>`;
@@ -530,8 +595,17 @@
       await Promise.all([cargarCierres(), cargarConsumos(), cargarCreditos()]);
     }
 
+    ["efectivoBs", "puntoVentaBs", "pagoMovilBs", "tasaCambio"].forEach(id => {
+      document.getElementById(id).addEventListener("input", calcularTotalesFormulario);
+    });
+
     document.getElementById("btnToggleForm").addEventListener("click", () => {
       document.getElementById("cierreForm").classList.toggle("hidden");
+    });
+
+    document.getElementById("btnLimpiarCierre").addEventListener("click", () => {
+      document.getElementById("cierreStatus").textContent = "";
+      resetearFormularioCierre();
     });
 
     document.getElementById("cierreForm").addEventListener("submit", async e => {
@@ -543,7 +617,8 @@
       const efectivoBs = parsearSumaExpresion(document.getElementById("efectivoBs").value);
       const puntoVentaBs = parsearSumaExpresion(document.getElementById("puntoVentaBs").value);
       const pagoMovilBs = parsearSumaExpresion(document.getElementById("pagoMovilBs").value);
-      const tasaCambio = Number(document.getElementById("tasaCambio").value || 0);
+      const { totalUnificadoUsd, tasaCambio } = calcularTotalesFormulario();
+      const turnoReferencia = String(document.getElementById("turnoReferencia").value || "").trim();
 
       if (tasaCambio <= 0) {
         statusEl.textContent = "Ingresa una tasa de cambio mayor a 0.";
@@ -551,25 +626,28 @@
         return;
       }
 
-      const totalBs = Number((efectivoBs + puntoVentaBs + pagoMovilBs).toFixed(2));
-      const totalUnificadoUsd = Number((totalBs / tasaCambio).toFixed(2));
-
       btnGuardar.disabled = true;
       statusEl.textContent = "Guardando cierre...";
       statusEl.style.color = "var(--muted)";
 
+      const payload = {
+        negocio: currentNegocio,
+        fecha_cierre: new Date().toISOString(),
+        efectivo_usd: Number(efectivoUsd.toFixed(2)),
+        efectivo_bs: Number(efectivoBs.toFixed(2)),
+        punto_venta_bs: Number(puntoVentaBs.toFixed(2)),
+        pago_movil_bs: Number(pagoMovilBs.toFixed(2)),
+        tasa_cambio: Number(tasaCambio.toFixed(4)),
+        total_unificado_usd: totalUnificadoUsd
+      };
+
+      if (turnoReferencia) {
+        payload.referencia = turnoReferencia;
+      }
+
       const { error } = await sb
         .from("cierres_administrativos")
-        .insert({
-          negocio: currentNegocio,
-          fecha_cierre: new Date().toISOString(),
-          efectivo_usd: Number(efectivoUsd.toFixed(2)),
-          efectivo_bs: Number(efectivoBs.toFixed(2)),
-          punto_venta_bs: Number(puntoVentaBs.toFixed(2)),
-          pago_movil_bs: Number(pagoMovilBs.toFixed(2)),
-          tasa_cambio: Number(tasaCambio.toFixed(4)),
-          total_unificado_usd: totalUnificadoUsd
-        });
+        .insert(payload);
 
       btnGuardar.disabled = false;
 
@@ -581,12 +659,7 @@
 
       statusEl.textContent = `Cierre guardado ($${totalUnificadoUsd.toFixed(2)}).`;
       statusEl.style.color = "var(--accent)";
-      document.getElementById("cierreForm").reset();
-      document.getElementById("efectivoUsd").value = "0.00";
-      document.getElementById("efectivoBs").value = "0.00";
-      document.getElementById("puntoVentaBs").value = "0.00";
-      document.getElementById("pagoMovilBs").value = "0.00";
-      document.getElementById("tasaCambio").value = "0.00";
+      resetearFormularioCierre();
 
       await cargarCierres();
     });
@@ -611,7 +684,10 @@
 
     (async () => {
       const ok = await validarUsuario();
-      if (ok) await refrescarTodo();
+      if (ok) {
+        calcularTotalesFormulario();
+        await refrescarTodo();
+      }
     })();
   </script>
 </body>
