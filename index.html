@@ -338,6 +338,42 @@
     let currentNegocio = "Mi Puchito";
     let usuarioAutorizado = null;
 
+    function obtenerPartesFechaVenezuela(dateObj = new Date()) {
+      const partes = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Caracas",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false
+      }).formatToParts(dateObj);
+
+      const get = type => partes.find(p => p.type === type)?.value || "00";
+      const horaRaw = get("hour");
+      const hour = horaRaw === "24" ? "00" : horaRaw;
+
+      return {
+        year: get("year"),
+        month: get("month"),
+        day: get("day"),
+        hour,
+        minute: get("minute"),
+        second: get("second")
+      };
+    }
+
+    function obtenerFechaHoraVenezuelaIso(dateObj = new Date()) {
+      const { year, month, day, hour, minute, second } = obtenerPartesFechaVenezuela(dateObj);
+      return `${year}-${month}-${day}T${hour}:${minute}:${second}-04:00`;
+    }
+
+    function obtenerFechaVenezuelaYMD(dateObj = new Date()) {
+      const { year, month, day } = obtenerPartesFechaVenezuela(dateObj);
+      return `${year}-${month}-${day}`;
+    }
+
     function denegar(mensaje) {
       document.getElementById("appBox").classList.add("hidden");
       document.getElementById("deniedMsg").textContent = mensaje;
@@ -426,31 +462,43 @@
 
     function obtenerClaveDia(fechaStr) {
       if (!fechaStr) return "";
-      const d = new Date(fechaStr);
-      if (Number.isNaN(d.getTime())) return String(fechaStr).slice(0, 10);
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, "0");
-      const day = String(d.getDate()).padStart(2, "0");
-      return `${y}-${m}-${day}`;
+      const texto = String(fechaStr).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) return texto;
+      const d = new Date(texto);
+      if (Number.isNaN(d.getTime())) return texto.slice(0, 10);
+      return obtenerFechaVenezuelaYMD(d);
     }
 
-    function obtenerRangoSemanaJuevesAMiercoles(refDate = new Date()) {
-      const inicio = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
-      const diasDesdeJueves = (inicio.getDay() + 3) % 7;
-      inicio.setDate(inicio.getDate() - diasDesdeJueves);
-      inicio.setHours(0, 0, 0, 0);
+    function obtenerRangoSemanaJuevesAMiercolesVenezuela(refDate = new Date()) {
+      const hoyVzla = obtenerFechaVenezuelaYMD(refDate);
+      const [y, m, d] = hoyVzla.split("-").map(Number);
+      const baseUtc = new Date(Date.UTC(y, m - 1, d));
+      const diasDesdeJueves = (baseUtc.getUTCDay() + 3) % 7;
 
-      const fin = new Date(inicio);
-      fin.setDate(inicio.getDate() + 6);
-      fin.setHours(23, 59, 59, 999);
+      const inicioUtc = new Date(baseUtc);
+      inicioUtc.setUTCDate(baseUtc.getUTCDate() - diasDesdeJueves);
 
-      return { inicio, fin };
+      const finUtc = new Date(inicioUtc);
+      finUtc.setUTCDate(inicioUtc.getUTCDate() + 6);
+
+      const fmtYMD = dt => {
+        const yy = dt.getUTCFullYear();
+        const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+        const dd = String(dt.getUTCDate()).padStart(2, "0");
+        return `${yy}-${mm}-${dd}`;
+      };
+
+      const inicioYMD = fmtYMD(inicioUtc);
+      const finYMD = fmtYMD(finUtc);
+
+      return {
+        inicioIso: `${inicioYMD}T00:00:00-04:00`,
+        finIso: `${finYMD}T23:59:59-04:00`
+      };
     }
 
     async function cargarCierres() {
-      const { inicio, fin } = obtenerRangoSemanaJuevesAMiercoles(new Date());
-      const fechaInicioIso = inicio.toISOString();
-      const fechaFinIso = fin.toISOString();
+      const { inicioIso, finIso } = obtenerRangoSemanaJuevesAMiercolesVenezuela(new Date());
 
       const [{ data: recientesData }, { data: semanaData }] = await Promise.all([
         sb
@@ -463,15 +511,15 @@
           .from("cierres_administrativos")
           .select("*")
           .eq("negocio", currentNegocio)
-          .gte("fecha_cierre", fechaInicioIso)
-          .lte("fecha_cierre", fechaFinIso)
+          .gte("fecha_cierre", inicioIso)
+          .lte("fecha_cierre", finIso)
           .order("fecha_cierre", { ascending: false })
       ]);
 
       const filas = recientesData || [];
       const ultimo = filas[0] || {};
 
-      const hoyClave = obtenerClaveDia(new Date().toISOString());
+      const hoyClave = obtenerFechaVenezuelaYMD(new Date());
       const cierresAnterioresAHoy = filas.filter(r => {
         const clave = obtenerClaveDia(r.fecha_cierre);
         return clave && clave < hoyClave;
@@ -505,7 +553,7 @@
       document.getElementById("cierresBody").innerHTML = filas.length
         ? filas.slice(0, 15).map(r => `
             <tr>
-              <td>${String(r.fecha_cierre || "").slice(0, 10)}</td>
+              <td>${obtenerClaveDia(r.fecha_cierre) || "-"}</td>
               <td>$${obtenerMontoUsdCierre(r).toFixed(2)}</td>
               <td>${r.tasa_cambio ?? "-"}</td>
               <td>${r.cantidad_clientes ?? "-"}</td>
@@ -572,22 +620,22 @@
       }
 
       const creditos = data || [];
-      const ahora = new Date();
+      const hoyVzla = obtenerFechaVenezuelaYMD(new Date());
       let saldoTotal = 0;
       let vencidosCount = 0;
 
       const filasHtml = creditos.map(c => {
         const saldo = Number(c.saldo_pendiente_usd ?? c.saldo_pendiente ?? 0);
         saldoTotal += saldo;
-        const venceDate = c.fecha_vencimiento ? new Date(c.fecha_vencimiento) : null;
-        const esVencido = venceDate ? venceDate < ahora : false;
+        const venceClave = c.fecha_vencimiento ? obtenerClaveDia(c.fecha_vencimiento) : "";
+        const esVencido = venceClave ? venceClave < hoyVzla : false;
         if (esVencido) vencidosCount++;
 
         return `
           <tr>
             <td>${c.cliente || "Cliente"}</td>
             <td>$${saldo.toFixed(2)}</td>
-            <td>${c.fecha_vencimiento ? String(c.fecha_vencimiento).slice(0, 10) : "-"}</td>
+            <td>${venceClave || "-"}</td>
             <td class="${esVencido ? "badge-vencido" : "badge-ok"}">${esVencido ? "Vencido" : "Vigente"}</td>
           </tr>
         `;
@@ -645,7 +693,7 @@
 
       const payload = {
         negocio: currentNegocio,
-        fecha_cierre: new Date().toISOString(),
+        fecha_cierre: obtenerFechaHoraVenezuelaIso(new Date()),
         efectivo_usd: Number(efectivoUsd.toFixed(2)),
         efectivo_bs: Number(efectivoBs.toFixed(2)),
         punto_venta_bs: Number(puntoVentaBs.toFixed(2)),
